@@ -67,6 +67,16 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PaginatedUsersResponse(BaseModel):
+    """Paginated administrative user directory response."""
+
+    items: list[UserResponse]
+    total: int
+    page: int
+    limit: int
+    pages: int
+
+
 class UserStatusUpdate(BaseModel):
     """Administrative request to activate or suspend a user account."""
 
