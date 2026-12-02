@@ -8,12 +8,18 @@ if [ -z "${JWT_PRIVATE_KEY:-}" ] && [ ! -f "certs/jwt_private.pem" ]; then
     python scripts/generate_keys.py --output-dir certs
 fi
 
-# Run database migrations
+# Run database migrations with bounded retries
 echo "[auth-entrypoint] Applying Alembic database migrations..."
-if alembic upgrade head; then
-    echo "[auth-entrypoint] Database migrations applied successfully."
-else
-    echo "[auth-entrypoint] WARNING: Alembic migrations failed or database connection is pending. Continuing startup..."
-fi
+attempt=1
+until alembic upgrade head; do
+    if [ "$attempt" -ge 3 ]; then
+        echo "[auth-entrypoint] ERROR: Alembic migrations failed after $attempt attempts." >&2
+        exit 1
+    fi
+    echo "[auth-entrypoint] Migration attempt $attempt failed; retrying in 2s..." >&2
+    attempt=$((attempt + 1))
+    sleep 2
+done
+echo "[auth-entrypoint] Database migrations applied successfully."
 
 exec "$@"
