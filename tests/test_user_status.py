@@ -271,3 +271,54 @@ def test_missing_user_returns_not_found() -> None:
 
     assert response.status_code == 404
     assert response.json() == {"detail": "User not found"}
+
+
+def test_list_users_requires_admin_and_returns_paginated_payload() -> None:
+    db = AsyncMock()
+
+    async def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    sample_user = _user(is_active=True)
+    extra_id = uuid4()
+    list_mock = AsyncMock(return_value=([sample_user], 1))
+
+    try:
+        unauth = TestClient(app).get(ENDPOINT_PREFIX)
+        student_forbidden = TestClient(app).get(
+            ENDPOINT_PREFIX,
+            headers={"Authorization": f"Bearer {_token('STUDENT')}"},
+        )
+        with patch("src.routers.users.list_users", list_mock):
+            ok = TestClient(app).get(
+                f"{ENDPOINT_PREFIX}?q=mateo&role=STUDENT&is_active=true&extra_user_ids={extra_id}&page=1&limit=10",
+                headers={"Authorization": f"Bearer {_token('ADMIN')}"},
+            )
+            bad_uuid = TestClient(app).get(
+                f"{ENDPOINT_PREFIX}?extra_user_ids=not-a-uuid",
+                headers={"Authorization": f"Bearer {_token('ADMIN')}"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert unauth.status_code == 401
+    assert student_forbidden.status_code == 403
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["total"] == 1
+    assert body["page"] == 1
+    assert body["limit"] == 10
+    assert body["pages"] == 1
+    assert body["items"][0]["id"] == str(sample_user.id)
+    assert body["items"][0]["email"] == "target@ufps.edu.co"
+    list_mock.assert_awaited_once_with(
+        db,
+        q="mateo",
+        role="STUDENT",
+        is_active=True,
+        extra_user_ids=[extra_id],
+        page=1,
+        limit=10,
+    )
+    assert bad_uuid.status_code == 422

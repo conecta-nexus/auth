@@ -12,6 +12,8 @@ class Settings(BaseSettings):
         validation_alias="DATABASE_URL",
     )
     db_echo: bool = Field(default=False, validation_alias="DB_ECHO")
+    db_pool_size: int = Field(default=10, ge=1, le=100, validation_alias="DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=20, ge=0, le=100, validation_alias="DB_MAX_OVERFLOW")
     app_env: str = Field(default="development", validation_alias="APP_ENV")
 
     @field_validator("database_url", mode="before")
